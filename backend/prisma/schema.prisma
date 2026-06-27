@@ -1,0 +1,352 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  STUDENT
+  COORDINATOR
+  ADMIN
+}
+
+enum CompanyType {
+  ON_CAMPUS
+  OFF_CAMPUS
+  PPO
+  INTERNSHIP
+}
+
+enum CompanyStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum DriveStatus {
+  UPCOMING
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  APPLIED
+  OA_PENDING
+  OA_CLEARED
+  INTERVIEW_SCHEDULED
+  SELECTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ScheduleMode {
+  ONLINE
+  OFFLINE
+  HYBRID
+}
+
+enum ScheduleStatus {
+  UPCOMING
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ScheduleResult {
+  CLEARED
+  NOT_CLEARED
+  PENDING
+  ABSENT
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  ALERT
+  DEADLINE
+}
+
+enum DSADifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum DSAStatus {
+  NOT_STARTED
+  ATTEMPTED
+  SOLVED
+  NEEDS_REVISION
+}
+
+enum ResourceType {
+  DSA_SHEET
+  VIDEO
+  ARTICLE
+  MOCK_TEST
+  NOTES
+}
+
+enum ExperienceDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ExperienceResult {
+  SELECTED
+  REJECTED
+  PENDING
+}
+
+// ==========================================
+// MODELS
+// ==========================================
+
+model User {
+  id                String         @id @default(uuid())
+  email             String         @unique
+  passwordHash      String         @map("password_hash")
+  role              Role           @default(STUDENT)
+  isVerified        Boolean        @default(false) @map("is_verified")
+  isActive          Boolean        @default(true) @map("is_active")
+  verificationToken String?        @map("verification_token")
+  resetToken        String?        @map("reset_token")
+  resetTokenExpiry  DateTime?      @map("reset_token_expiry")
+  refreshToken      String?        @map("refresh_token")
+  lastLogin         DateTime?      @map("last_login")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  studentProfile    StudentProfile?
+  notifications     Notification[]
+  createdCompanies  Company[]       @relation("CreatedBy")
+  addedResources    PrepResource[]  @relation("AddedBy")
+
+  @@map("users")
+}
+
+model StudentProfile {
+  id             String    @id @default(uuid())
+  userId         String    @unique @map("user_id")
+  fullName       String    @map("full_name")
+  rollNumber     String    @unique @map("roll_number")
+  branch         String
+  cgpa           Decimal   @db.Decimal(4, 2)
+  backlogs       Int       @default(0)
+  batchYear      Int       @map("batch_year")
+  phone          String?
+  linkedinUrl    String?   @map("linkedin_url")
+  githubUrl      String?   @map("github_url")
+  portfolioUrl   String?   @map("portfolio_url")
+  skills         String[]
+  resumeUrl      String?   @map("resume_url")
+  resumeFileName String?   @map("resume_file_name")
+  atsScore       Int?      @map("ats_score")
+  isPlaced       Boolean   @default(false) @map("is_placed")
+  placedAt       DateTime? @map("placed_at")
+  finalPackage   Decimal?  @db.Decimal(10, 2) @map("final_package")
+  offerLetterUrl String?   @map("offer_letter_url")
+  bio            String?
+  address        String?
+  avatar         String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  applications       Application[]
+  dsaProgress        DSAProgress[]
+  interviewExperiences InterviewExperience[]
+
+  @@map("student_profiles")
+}
+
+model Company {
+  id               String        @id @default(uuid())
+  name             String
+  logoUrl          String?       @map("logo_url")
+  description      String?
+  website          String?
+  sector           String
+  type             CompanyType   @default(ON_CAMPUS)
+  packageMin       Decimal?      @db.Decimal(10, 2) @map("package_min")
+  packageMax       Decimal?      @db.Decimal(10, 2) @map("package_max")
+  cgpaCutoff       Decimal?      @db.Decimal(4, 2) @map("cgpa_cutoff")
+  backlogAllowed   Boolean       @default(false) @map("backlog_allowed")
+  allowedBranches  String[]      @map("allowed_branches")
+  jobRole          String?       @map("job_role")
+  jobDescription   String?       @map("job_description")
+  location         String?
+  workMode         String?       @map("work_mode")
+  status           CompanyStatus @default(UPCOMING)
+  createdBy        String        @map("created_by")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  creator          User         @relation("CreatedBy", fields: [createdBy], references: [id])
+  drives           PlacementDrive[]
+  prepResources    PrepResource[]
+  experiences      InterviewExperience[]
+
+  @@map("companies")
+}
+
+model PlacementDrive {
+  id                    String      @id @default(uuid())
+  companyId             String      @map("company_id")
+  title                 String
+  description           String?
+  registrationDeadline  DateTime    @map("registration_deadline")
+  driveDate             DateTime    @map("drive_date")
+  rounds                Json        @default("[]")
+  status                DriveStatus @default(UPCOMING)
+  maxApplications       Int?        @map("max_applications")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  applications Application[]
+
+  @@map("placement_drives")
+}
+
+model Application {
+  id            String            @id @default(uuid())
+  studentId     String            @map("student_id")
+  driveId       String            @map("drive_id")
+  status        ApplicationStatus @default(APPLIED)
+  appliedAt     DateTime          @default(now()) @map("applied_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+  notes         String?
+  offerPackage  Decimal?          @db.Decimal(10, 2) @map("offer_package")
+  resumeUrl     String?           @map("resume_url")
+
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  drive     PlacementDrive @relation(fields: [driveId], references: [id], onDelete: Cascade)
+  schedules Schedule[]
+
+  @@unique([studentId, driveId])
+  @@map("applications")
+}
+
+model Schedule {
+  id            String         @id @default(uuid())
+  applicationId String         @map("application_id")
+  roundName     String         @map("round_name")
+  roundNumber   Int            @default(1) @map("round_number")
+  scheduledAt   DateTime       @map("scheduled_at")
+  venue         String?
+  mode          ScheduleMode   @default(ONLINE)
+  meetingLink   String?        @map("meeting_link")
+  status        ScheduleStatus @default(UPCOMING)
+  result        ScheduleResult @default(PENDING)
+  feedback      String?
+  duration      Int?           // in minutes
+  createdAt     DateTime       @default(now()) @map("created_at")
+  updatedAt     DateTime       @updatedAt @map("updated_at")
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@map("schedules")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  isRead    Boolean          @default(false) @map("is_read")
+  actionUrl String?          @map("action_url")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model DSAProblem {
+  id          String        @id @default(uuid())
+  title       String
+  platform    String
+  difficulty  DSADifficulty
+  topic       String
+  url         String?
+  companyTags String[]      @map("company_tags")
+  isActive    Boolean       @default(true) @map("is_active")
+  createdAt   DateTime      @default(now()) @map("created_at")
+
+  progress DSAProgress[]
+
+  @@map("dsa_problems")
+}
+
+model DSAProgress {
+  id        String    @id @default(uuid())
+  studentId String    @map("student_id")
+  problemId String    @map("problem_id")
+  status    DSAStatus @default(NOT_STARTED)
+  solvedAt  DateTime? @map("solved_at")
+  notes     String?
+  attempts  Int       @default(0)
+  timeSpent Int?      @map("time_spent") // minutes
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  student StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  problem DSAProblem     @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, problemId])
+  @@map("dsa_progress")
+}
+
+model InterviewExperience {
+  id                 String               @id @default(uuid())
+  studentId          String               @map("student_id")
+  companyId          String               @map("company_id")
+  driveYear          Int                  @map("drive_year")
+  role               String
+  roundsDescription  String               @map("rounds_description")
+  difficulty         ExperienceDifficulty
+  result             ExperienceResult
+  tips               String?
+  isAnonymous        Boolean              @default(false) @map("is_anonymous")
+  isApproved         Boolean              @default(false) @map("is_approved")
+  upvotes            Int                  @default(0)
+  createdAt          DateTime             @default(now()) @map("created_at")
+  updatedAt          DateTime             @updatedAt @map("updated_at")
+
+  student  StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  company  Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@map("interview_experiences")
+}
+
+model PrepResource {
+  id           String       @id @default(uuid())
+  companyId    String       @map("company_id")
+  title        String
+  resourceType ResourceType @map("resource_type")
+  url          String
+  description  String?
+  addedBy      String       @map("added_by")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  adder   User    @relation("AddedBy", fields: [addedBy], references: [id])
+
+  @@map("prep_resources")
+}
